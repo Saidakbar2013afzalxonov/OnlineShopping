@@ -52,6 +52,10 @@ class Database:
         """
         return await self.pool.fetch(query)
     
+    async def get_users_telegram_id(self):
+        query = "SELECT telegram_id FROM users ORDER BY id"
+        return await self.pool.fetch(query)
+    
     async def update_role(self,user_id,role):
         query="""
         update users set role=$1 where id=$2;
@@ -184,3 +188,44 @@ class Database:
 
         return products, total
     
+    async def confirm_order(self,user_id):
+        query="""
+            update orders set order_status='completed' where user_id=$1;
+            """
+        await self.pool.execute(query,user_id)
+    
+
+    async def get_user_order_history(self, user_id):
+        query = """
+        SELECT 
+            o.id AS order_id,
+            p.name,
+            p.price
+        FROM orders o
+        JOIN order_items oi ON oi.order_id = o.id
+        JOIN products p ON oi.product_id = p.id
+        WHERE o.user_id = $1 AND o.order_status = 'completed'
+        ORDER BY o.id DESC
+        """
+
+        rows = await self.pool.fetch(query, user_id)
+
+        orders = {}
+
+        for row in rows:
+            order_id = row["order_id"]
+
+            if order_id not in orders:
+                orders[order_id] = {
+                    "products": [],
+                    "total": 0
+                }
+
+            orders[order_id]["products"].append({
+                "name": row["name"],
+                "price": row["price"]
+            })
+
+            orders[order_id]["total"] += row["price"]
+
+        return orders
